@@ -20,6 +20,7 @@ import {
   IconUsersGroup
 } from '@tabler/icons-react';
 import { useQuery, useSuspenseQuery } from '@tanstack/react-query';
+import { type FieldValues } from 'react-hook-form';
 import { type JSX, Suspense, useEffect, useMemo, useState } from 'react';
 
 import { ActionButton } from '@lib/components/ActionButton';
@@ -1178,6 +1179,7 @@ function useStockOperationModal({
   fieldGenerator,
   endpoint,
   filters,
+  initialData,
   title,
   preFormContent,
   successMessage,
@@ -1186,6 +1188,7 @@ function useStockOperationModal({
   items?: object;
   pk?: number;
   filters?: any;
+  initialData?: FieldValues;
   model: ModelType | string;
   refresh: () => void;
   fieldGenerator: (items: any[]) => ApiFormFieldSet;
@@ -1244,6 +1247,7 @@ function useStockOperationModal({
   return modalFunc({
     url: endpoint,
     fields: fields,
+    initialData: initialData,
     preFormContent: preFormContent,
     title: title,
     size: '80%',

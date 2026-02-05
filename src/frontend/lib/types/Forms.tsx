@@ -202,6 +202,7 @@ export type StockOperationProps = {
   items?: any[];
   pk?: number;
   filters?: any;
+  initialData?: FieldValues;
   model: ModelType.stockitem | 'location' | ModelType.part;
   refresh: () => void;
 };

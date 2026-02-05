@@ -14,26 +14,31 @@ import {
 import { randomId, useListState, useLocalStorage } from '@mantine/hooks';
 import {
   IconAlertCircle,
+  IconArrowsRightLeft,
   IconNumber,
-  IconQuestionMark
+  IconQuestionMark,
+  IconScan
 } from '@tabler/icons-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { ApiEndpoints } from '@lib/enums/ApiEndpoints';
 import { ModelInformationDict } from '@lib/enums/ModelInformation';
-import type { ModelType } from '@lib/enums/ModelType';
+import { ModelType } from '@lib/enums/ModelType';
 import { apiUrl } from '@lib/functions/Api';
 import { hideNotification, showNotification } from '@mantine/notifications';
 import dayjs from 'dayjs';
 import { api } from '../../App';
 import { BarcodeInput } from '../../components/barcodes/BarcodeInput';
+import { TransferTargetScanModal } from '../../components/barcodes/TransferTargetScanModal';
 import type { BarcodeScanItem } from '../../components/barcodes/BarcodeScanItem';
 import { StylishText } from '../../components/items/StylishText';
 import PageTitle from '../../components/nav/PageTitle';
+import { showApiErrorMessage } from '../../functions/notifications';
 import {
-  notYetImplemented,
-  showApiErrorMessage
-} from '../../functions/notifications';
+  useCountStockItem,
+  useTransferStockItem
+} from '../../forms/StockForms';
+import { useTransferTargetScan } from '../../hooks/UseTransferTargetScan';
 import BarcodeScanTable from '../../tables/general/BarcodeScanTable';
 
 export default function Scan() {
@@ -47,6 +52,7 @@ export default function Scan() {
   });
 
   const [selection, setSelection] = useState<string[]>([]);
+  const [pendingTransferOpen, setPendingTransferOpen] = useState<boolean>(false);
 
   // Fetch model instance based on scan item
   const fetchInstance = useCallback(
@@ -151,6 +157,76 @@ export default function Scan() {
     return history.filter((item) => selection.includes(item.id));
   }, [selection, history]);
 
+  const selectedStockItems = useMemo(() => {
+    return selectedItems
+      .filter((item) => item.model === ModelType.stockitem && item.instance)
+      .map((item) => item.instance);
+  }, [selectedItems]);
+
+  const selectedTransferItems = useMemo(() => {
+    return selectedStockItems.filter((item) => item.in_stock);
+  }, [selectedStockItems]);
+
+
+  const countStock = useCountStockItem({
+    items: selectedStockItems,
+    model: ModelType.stockitem,
+    refresh: () => {
+      setSelection([]);
+    }
+  });
+
+  const handleCountStock = useCallback(() => {
+    if (selectedStockItems.length > 0) {
+      countStock.open();
+    }
+  }, [countStock, selectedStockItems.length]);
+
+  const handleTransferResolved = useCallback(() => {
+    setPendingTransferOpen(true);
+  }, []);
+
+  const transferTargetScan = useTransferTargetScan({
+    onResolved: handleTransferResolved
+  });
+
+  const transferInitialData = useMemo(() => {
+    if (!transferTargetScan.targetLocation) {
+      return undefined;
+    }
+
+    return {
+      location: transferTargetScan.targetLocation
+    };
+  }, [transferTargetScan.targetLocation]);
+
+  const transferStock = useTransferStockItem({
+    items: selectedTransferItems,
+    model: ModelType.stockitem,
+    initialData: transferInitialData,
+    refresh: () => {
+      setSelection([]);
+    }
+  });
+
+  const handleTransferStock = useCallback(() => {
+    if (selectedTransferItems.length > 0) {
+      transferStock.open();
+    }
+  }, [transferStock, selectedTransferItems.length]);
+
+  useEffect(() => {
+    if (!pendingTransferOpen) {
+      return;
+    }
+
+    if (selectedTransferItems.length > 0) {
+      transferStock.open();
+    }
+
+    setPendingTransferOpen(false);
+  }, [pendingTransferOpen, selectedTransferItems.length, transferStock]);
+
   // selected actions component
   const SelectedActions = useMemo(() => {
     const uniqueObjectTypes = new Set(selectedItems.map((item) => item.model));
@@ -171,6 +247,15 @@ export default function Scan() {
       );
     }
 
+    if (selectedItems[0]?.model !== ModelType.stockitem) {
+      return (
+        <Group gap={0}>
+          <IconQuestionMark color='orange' />
+          <Trans>Actions available for stock items only</Trans>
+        </Group>
+      );
+    }
+
     return (
       <>
         <Text fz='sm' c='dimmed'>
@@ -178,19 +263,62 @@ export default function Scan() {
         </Text>
         <Group>
           <ActionIcon
-            onClick={notYetImplemented}
+            onClick={handleCountStock}
             title={t`Count`}
             variant='default'
+            disabled={selectedStockItems.length === 0}
           >
             <IconNumber />
           </ActionIcon>
+          <ActionIcon
+            onClick={handleTransferStock}
+            title={t`Transfer`}
+            variant='default'
+            disabled={selectedTransferItems.length === 0}
+          >
+            <IconArrowsRightLeft />
+          </ActionIcon>
+          <ActionIcon
+            onClick={transferTargetScan.openModal}
+            title={t`Scan Target Location`}
+            variant='default'
+            disabled={selectedTransferItems.length === 0}
+          >
+            <IconScan />
+          </ActionIcon>
         </Group>
+        {transferTargetScan.targetLocation && (
+          <Text fz='xs' c='dimmed'>
+            <Trans>
+              Target location:{' '}
+              {transferTargetScan.targetLabel ??
+                transferTargetScan.targetLocation}
+            </Trans>
+          </Text>
+        )}
       </>
     );
-  }, [selectedItems]);
+  }, [
+    selectedItems,
+    handleCountStock,
+    handleTransferStock,
+    selectedStockItems.length,
+    selectedTransferItems.length,
+    transferTargetScan
+  ]);
 
   return (
     <>
+      {countStock.modal}
+      {transferStock.modal}
+      <TransferTargetScanModal
+        opened={transferTargetScan.modalOpen}
+        onClose={transferTargetScan.closeModal}
+        onScan={transferTargetScan.scanBarcode}
+        error={transferTargetScan.scanError}
+        targetLabel={transferTargetScan.targetLabel}
+        targetLocation={transferTargetScan.targetLocation}
+      />
       <PageTitle title={t`Barcode Scanning`} />
       <Group justify='space-between'>
         <Group justify='left'>
